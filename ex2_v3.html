@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>[실험 2] 태풍 매미 가이드 경로 추적 및 실시간 데이터 매핑 시뮬레이터</title>
+    <style>
+        :root {
+            --map-sea: #d4e2ed;
+            --map-land: #ebdcb9;
+            --map-china: #e2decb;
+            --map-line: #a8a293;
+            --primary: #2d3748;
+            --accent-purple: #6b46c1;
+            --accent-pink: #df62a7;
+            --submit-green: #2f855a;
+            --submit-hover: #22543d;
+        }
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+            background-color: #f4f1ea;
+            margin: 0;
+            padding: 15px;
+            color: #2d3748;
+            user-select: none;
+        }
+        .main-wrapper {
+            max-width: 1600px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 540px 1fr 480px;
+            gap: 15px;
+            padding-bottom: 30px;
+        }
+        @media (max-width: 1400px) {
+            .main-wrapper { grid-template-columns: 1fr; }
+        }
+        .card {
+            background: #fbfbfa;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+            padding: 15px;
+            border: 1px solid #e1ded7;
+            display: flex;
+            flex-direction: column;
+        }
+        h2 { margin-top: 0; color: var(--primary); font-size: 1.1rem; border-bottom: 2px solid #e1ded7; padding-bottom: 8px; margin-bottom: 10px; }
+        
+        .canvas-container {
+            position: relative;
+            width: 520px;
+            height: 520px;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid var(--map-line);
+            cursor: crosshair;
+            background: var(--map-sea);
+        }
+        canvas {
+            display: block;
+            width: 520px;
+            height: 520px;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        button {
+            padding: 10px;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 0.88rem;
+            background: #fff;
+            transition: all 0.2s;
+        }
+        .btn-toggle.active { background: #edf2f7; border-color: #2b6cb0; color: #2b6cb0; box-shadow: inset 0 2px 4px rgba(0,0,0,0.05); }
+        .btn-capture { background: var(--accent-purple); color: white; border: none; padding: 12px; font-size: 0.95rem;}
+        .btn-capture:hover { background: #553c9a; }
+        .btn-reset { color: #718096; border: 1px dashed #cbd5e0; font-size: 0.8rem; padding: 6px;}
+
+        .info-box {
+            background: #f7f5f0;
+            border-left: 4px solid var(--accent-pink);
+            padding: 10px 12px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            min-height: 40px;
+            line-height: 1.5;
+        }
+
+        .table-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #e1ded7;
+            border-radius: 8px;
+            background: #fff;
+            min-height: 480px;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+        .data-table th {
+            background: #eeebe4;
+            position: sticky;
+            top: 0;
+            padding: 12px 6px;
+            border-bottom: 2px solid #e1ded7;
+            z-index: 10;
+        }
+        .data-table td { padding: 12px 6px; border-bottom: 1px solid #eeebe4; }
+        .live-row { background: #fffdf5; font-weight: bold; }
+
+        .report-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .student-info {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 8px;
+            background: #eeebe4;
+            padding: 10px;
+            border-radius: 6px;
+        }
+        .student-info label { font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; }
+        .student-info select, .student-info input { padding: 6px; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 0.85rem; }
+        
+        .question-box {
+            background: #fdfdfd;
+            border: 1px solid #e1ded7;
+            padding: 12px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .question-box p { margin: 0; font-size: 0.88rem; font-weight: bold; line-height: 1.4; color: #1a202c; }
+        .question-box textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #cbd5e0;
+            border-radius: 4px;
+            font-size: 0.82rem;
+            font-family: inherit;
+            box-sizing: border-box;
+            resize: none;
+            height: 55px;
+        }
+        .radio-group {
+            display: flex;
+            gap: 15px;
+            margin: 2px 0;
+        }
+        .radio-group label {
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .btn-submit {
+            background: var(--submit-green);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            cursor: pointer;
+            margin-top: 5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .btn-submit:hover { background: var(--submit-hover); }
+    </style>
+</head>
+<body>
+
+<div style="text-align:center; margin-bottom: 15px;">
+    <h1 style="color:var(--primary); margin: 0 0 4px 0; font-size: 1.4rem;">🌀 [실험 2] 태풍 매미 가이드 경로 추적 및 실시간 데이터 매핑 시뮬레이터</h1>
+    <p style="margin:0; color:#718096; font-size:0.88rem;">핑크색 실제 매미 궤적을 드래그하며 지도상의 바람 화살표 변화와 기상 데이터를 기록창에 수집하세요.</p>
+</div>
+
+<div class="main-wrapper">
+
+    <div class="card">
+        <h2>동아시아 기상 관측망 (태풍 중심을 마우스/터치로 드래그하세요)</h2>
+        <div class="canvas-container" id="canvasContainer">
+            <canvas id="mainCanvas"></canvas>
+        </div>
+        <div class="controls">
+            <button id="globalWindBtn" class="btn-toggle" onclick="toggleGlobalWind()">💨 대기 대순환 (무역풍/편서풍) 기류 ON/OFF</button>
+            <button class="btn-reset" onclick="resetPosition()">🔄 태풍 위치 초기화</button>
+            <div class="info-box" id="infoBox">
+                로딩 중...
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>학생 자기주도 데이터 수집 기록창</h2>
+        <div style="margin-bottom: 8px;">
+            <button class="btn-capture" onclick="captureLiveData()">📸 📍 현재 위치 데이터 레코드에 저장</button>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>구분</th>
+                        <th>위도 (°N)</th>
+                        <th>경도 (°E)</th>
+                        <th>태풍 중심기압 (hPa)</th>
+                        <th>태풍 최대풍속 (m/s)</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <tr class="live-row" id="liveRow">
+                        <td style="color:#b83280;">현재측정</td>
+                        <td id="liveLat">-</td>
+                        <td id="liveLon">-</td>
+                        <td id="livePress" style="color:#2b6cb0;">-</td>
+                        <td id="liveMaxWS" style="color:#e53e3e;">-</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <button onclick="clearCapturedData()" style="margin-top: 6px; padding: 4px; font-size: 0.78rem; border: 1px dashed #e1ded7; color: #a0aec0; background:none;">🗑️ 기록창 전체 비우기</button>
+    </div>
+
+    <div class="card">
+        <h2>지구과학Ⅰ 탐구 결과 보고서</h2>
+        <form id="sheetForm" onsubmit="submitReport(event)" class="report-wrapper">
+            
+            <div class="student-info">
+                <label for="classInput">학급 선택</label>
+                <select id="classInput" required>
+                    <option value="">-- 선택 --</option>
+                    <option value="1반">1반</option><option value="2반">2반</option>
+                    <option value="3반">3반</option><option value="4반">4반</option>
+                </select>
+                <label for="nameInput">이름 입력</label>
+                <input type="text" id="nameInput" placeholder="이름 입력" required>
+            </div>
+
+            <div class="question-box">
+                <p>1. 태풍의 왼쪽과 오른쪽 중 어느 곳의 풍속이 강할까요? 그렇게 생각한 이유는 무엇일까요?</p>
+                <div class="radio-group">
+                    <label><input type="radio" name="q1" value="왼쪽" required> 왼쪽 영역</label>
+                    <label><input type="radio" name="q1" value="오른쪽"> 오른쪽 영역</label>
+                </div>
+                <textarea id="ans1" placeholder="지도상의 대기 대순환(편서풍) 기류 흐름과 태풍 소용돌이 기류의 방향성을 비교하여 그렇게 유추한 근거를 서술하세요." required></textarea>
+            </div>
+
+            <div class="question-box">
+                <p>2. 태풍의 중심기압이 낮아질 때 태풍 자체의 '최대풍속'은 어떻게 변하나요? 둘의 물리적 상관관계를 서술해보세요.</p>
+                <textarea id="ans2" placeholder="중심기압 감소에 따른 태풍 중심부와 주변부의 기압 차이 및 발생하 바람 세기의 상관관계를 서술하세요." required></textarea>
+            </div>
+
+            <div class="question-box">
+                <p>3. 태풍이 남해안에 상륙하여 동해상으로 빠져나가는 동안, 지도상에서 관측소 화살표를 관찰하고, 태풍의 왼쪽에 위치한 광주의 풍향은 어떤 방향(시계/반시계)으로 변하는지 선택하고 서술하세요.</p>
+                <div class="radio-group">
+                    <label><input type="radio" name="q3" value="시계" required> 시계 방향</label>
+                    <label><input type="radio" name="q3" value="반시계"> 반시계 방향</label>
+                </div>
+                <textarea id="ans3" placeholder="지형도 방위표를 기준으로 관찰한 화살표 머리가 가리키는 방향의 변화 과정을 서술해 보세요." required></textarea>
+            </div>
+
+            <div class="question-box">
+                <p>4. 태풍이 남해안에 상륙하여 동해상으로 빠져나가는 동안, 지도상에서 관측소 화살표를 관찰하고, 태풍의 오른쪽에 위치한 부산의 풍향은 어떤 방향(시계/반시계)으로 변하는지 선택하고 서술하세요.</p>
+                <div class="radio-group">
+                    <label><input type="radio" name="q4" value="시계" required> 시계 방향</label>
+                    <label><input type="radio" name="q4" value="반시계"> 반시계 방향</label>
+                </div>
+                <textarea id="ans4" placeholder="지형도 방위표를 기준으로 관찰한 화살표 머리가 가리키는 방향의 변화 과정을 서술해 보세요." required></textarea>
+            </div>
+
+            <button type="submit" class="btn-submit">📤 탐구 결과 보고서 제출하기</button>
+        </form>
+    </div>
+
+</div>
+
+<script>
+    const maemiData = [
+        { lat: 16.0, lon: 141.5, press: 996, maxWS: 18, speed: 15, info: "북서진 (무역풍 간섭)" },
+        { lat: 18.9, lon: 136.9, press: 992, maxWS: 21, speed: 20, info: "북서진 (무역풍 간섭)" },
+        { lat: 20.1, lon: 132.9, press: 975, maxWS: 31, speed: 20, info: "서북서진 세력 강화" },
+        { lat: 22.4, lon: 129.4, press: 950, maxWS: 41, speed: 23, info: "강한 태풍 발달" },
+        { lat: 23.7, lon: 127.4, press: 925, maxWS: 49, speed: 11, info: "매우 강한 태풍으로 발달" },
+        { lat: 24.3, lon: 126.0, press: 915, maxWS: 54, speed: 12, info: "최성기 진입 직전" },
+        { lat: 25.3, lon: 125.1, press: 910, maxWS: 54, speed: 8,  info: "최성기 세력 (중심기압 910hPa)" },
+        { lat: 25.8, lon: 125.2, press: 915, maxWS: 54, speed: 11, info: "방향 전향 시작 (북진)" },
+        { lat: 26.8, lon: 125.4, press: 930, maxWS: 49, speed: 20, info: "북진 가속화" },
+        { lat: 28.5, lon: 125.8, press: 935, maxWS: 46, speed: 28, info: "편서풍대 진입 (북진 가속)" },
+        { lat: 29.5, lon: 126.1, press: 940, maxWS: 41, speed: 32, info: "북북동진 전향 확실" },
+        { lat: 30.5, lon: 126.5, press: 945, maxWS: 41, speed: 38, info: "제주도 남쪽 해상 접근" },
+        { lat: 31.6, lon: 126.7, press: 945, maxWS: 41, speed: 40, info: "제주 서귀포 남동남 해상" },
+        { lat: 32.7, lon: 127.0, press: 950, maxWS: 41, speed: 40, info: "제주도 동쪽 근접 통과" },
+        { lat: 33.8, lon: 127.5, press: 950, maxWS: 41, speed: 40, info: "남해안 상륙 직전 고위험군" },
+        { lat: 35.1, lon: 128.4, press: 955, maxWS: 38, speed: 44, info: "경남 사천 부근 상륙 (부산 위험반원)" },
+        { lat: 35.8, lon: 128.7, press: 960, maxWS: 36, speed: 42, info: "영남 내륙 통과 중" },
+        { lat: 37.1, lon: 129.7, press: 970, maxWS: 31, speed: 42, info: "울진 부근 동해상 진출" },
+        { lat: 37.8, lon: 130.7, press: 970, maxWS: 31, speed: 40, info: "울릉도 북쪽 해상 통과" },
+        { lat: 38.6, lon: 131.7, press: 975, maxWS: 28, speed: 40, info: "동해 먼바다 고속 이동" },
+        { lat: 40.5, lon: 134.5, press: 980, maxWS: 26, speed: 46, info: "일본 홋카이도 서쪽 해상" },
+        { lat: 42.3, lon: 138.1, press: 980, maxWS: 26, speed: 56, info: "온대저기압 변질 중" },
+        { lat: 46.0, lon: 144.0, press: 984, maxWS: 20, speed: 55, info: "러시아 오호츠크해 변질 소멸" }
+    ];
+
+    const stations = {
+        gwangju: { name: "광주", lat: 35.16, lon: 126.85 },
+        busan: { name: "부산", lat: 35.18, lon: 129.08 }
+    };
+
+    let typhoon = { lat: 23.7, lon: 127.4, press: 925, maxWS: 49, speed: 11, info: "매우 강한 태풍으로 발달" };
+    let isDragging = false;
+    let capturedCount = 0;
+    let showGlobalWind = true; 
+    let angleRotation = 0;
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const size = 520;
+    canvas.width = size;
+    canvas.height = size;
+
+    const lonMin = 116, lonMax = 144;
+    const latMin = 15, latMax = 47;
+
+    function geoToPixel(lon, lat) {
+        const x = ((lon - lonMin) / (lonMax - lonMin)) * size;
+        const y = size - ((lat - latMin) / (latMax - latMin)) * size;
+        return { x, y };
+    }
+
+    function pixelToGeo(x, y) {
+        const lon = lonMin + (x / size) * (lonMax - lonMin);
+        const lat = latMax - (y / size) * (latMax - latMin);
+        return { lon, lat };
+    }
+
+    function updateTyphoonMetrics(currentLon, currentLat) {
+        let minDist = Infinity;
+        let closestRecord = maemiData[0];
+
+        maemiData.forEach(rec => {
+            let d = Math.pow(rec.lon - currentLon, 2) + Math.pow(rec.lat - currentLat, 2);
+            if(d < minDist) {
+                minDist = d;
+                closestRecord = rec;
+            }
+        });
+
+        typhoon.lon = closestRecord.lon;
+        typhoon.lat = closestRecord.lat;
+        typhoon.press = closestRecord.press;
+        typhoon.maxWS = closestRecord.maxWS;
+        typhoon.speed = closestRecord.speed;
+        typhoon.info = closestRecord.info;
+    }
+
+    function drawCompass() {
+        const cx = size - 50; 
+        const cy = 55;
+        const r = 25;
+
+        ctx.save();
+        ctx.strokeStyle = "#4a5568";
+        ctx.lineWidth = 1.5;
+        ctx.fillStyle = "#4a5568";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r - 4); ctx.lineTo(cx, cy + r + 4);
+        ctx.moveTo(cx - r - 4, cy); ctx.lineTo(cx + r + 4, cy);
+        ctx.stroke();
+
+        ctx.fillText("북", cx, cy - r - 10);
+        ctx.fillText("남", cx, cy + r + 10);
+        ctx.fillText("동", cx + r + 10, cy);
+        ctx.fillText("서", cx - r - 10, cy);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#df3737";
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawAll() {
+        ctx.clearRect(0, 0, size, size);
+        
+        ctx.fillStyle = varColor('--map-sea'); 
+        ctx.fillRect(0, 0, size, size);
+
+        // 중국 영토
+        ctx.fillStyle = varColor('--map-china'); 
+        ctx.strokeStyle = varColor('--map-line'); 
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        let p = geoToPixel(116, 15); ctx.moveTo(p.x, p.y);
+        p = geoToPixel(121, 26); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(122, 32); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(119, 36); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(122, 41); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(116, 47); ctx.lineTo(p.x, p.y);
+        ctx.lineTo(0, 0); ctx.lineTo(0, size);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // 대한민국 본토
+        ctx.fillStyle = varColor('--map-land');
+        ctx.beginPath();
+        p = geoToPixel(124.3, 40.0); ctx.moveTo(p.x, p.y); 
+        p = geoToPixel(126.2, 38.2); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(126.1, 36.8); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(126.3, 34.5); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(127.5, 34.1); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(129.4, 35.0); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(129.8, 35.9); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(129.4, 38.3); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(130.6, 40.3); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(130.2, 42.6); ctx.lineTo(p.x, p.y); 
+        p = geoToPixel(124.0, 42.6); ctx.lineTo(p.x, p.y); 
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        const islands = [
+            {lon: 126.5, lat: 33.3, r: 6},
+            {lon: 130.9, lat: 37.5, r: 3},
+            {lon: 131.8, lat: 37.2, r: 2}
+        ];
+        islands.forEach(isl => {
+            let ip = geoToPixel(isl.lon, isl.lat);
+            ctx.beginPath(); ctx.arc(ip.x, ip.y, isl.r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        });
+
+        // 일본 영토
+        ctx.fillStyle = varColor('--map-china');
+        ctx.beginPath();
+        p = geoToPixel(129.5, 31.5); ctx.moveTo(p.x, p.y);
+        p = geoToPixel(130.5, 32.5); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(133.0, 34.3); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(136.5, 35.5); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(140.0, 37.8); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(142.0, 41.0); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(144.0, 44.0); ctx.lineTo(p.x, p.y);
+        p = geoToPixel(144.0, 15.0); ctx.lineTo(p.x, p.y);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        ctx.strokeStyle = "rgba(0,0,0,0.06)";
+        ctx.lineWidth = 1;
+        for(let lat = 16; lat <= 46; lat += 5) {
+            let pt = geoToPixel(lonMin, lat); ctx.beginPath(); ctx.moveTo(0, pt.y); ctx.lineTo(size, pt.y); ctx.stroke();
+            ctx.fillStyle = "#718096"; ctx.font = "10px sans-serif"; ctx.fillText(lat + "°N", 8, pt.y - 3);
+        }
+        for(let lon = 118; lon <= 142; lon += 4) {
+            let pt = geoToPixel(lon, latMin); ctx.beginPath(); ctx.moveTo(pt.x, 0); ctx.lineTo(pt.x, size); ctx.stroke();
+            ctx.fillStyle = "#718096"; ctx.fillText(lon + "°E", pt.x + 4, size - 6);
+        }
+
+        ctx.strokeStyle = "rgba(223, 98, 167, 0.5)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        maemiData.forEach((pt, i) => {
+            let pos = geoToPixel(pt.lon, pt.lat);
+            if(i === 0) ctx.moveTo(pos.x, pos.y); else ctx.lineTo(pos.x, pos.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if(showGlobalWind) {
+            ctx.lineWidth = 1.2;
+            const boundary30Y = geoToPixel(120, 30).y; 
+            ctx.strokeStyle = "rgba(49, 130, 206, 0.4)";
+            for (let y = boundary30Y + 20; y < size - 20; y += 45) {
+                for (let x = 40; x < size; x += 70) {
+                    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 20, y + 15); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(x - 20, y + 15); ctx.lineTo(x - 14, y + 15); ctx.moveTo(x - 20, y + 15); ctx.lineTo(x - 19, y + 9); ctx.stroke();
+                }
+            }
+            ctx.strokeStyle = "rgba(229, 62, 62, 0.25)";
+            for (let y = 20; y < boundary30Y - 10; y += 40) {
+                for (let x = 20; x < size; x += 70) {
+                    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 24, y - 16); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(x + 24, y - 16); ctx.lineTo(x + 17, y - 15); ctx.moveTo(x + 24, y - 16); ctx.lineTo(x + 22, y - 10); ctx.stroke();
+                }
+            }
+        }
+
+        drawCompass();
+
+        // 8. 바람 수렴풍 처리 엔진
+        Object.keys(stations).forEach(key => {
+            const st = stations[key];
+            const pos = geoToPixel(st.lon, st.lat);
+            const tPos = geoToPixel(typhoon.lon, typhoon.lat);
+            
+            const dx = tPos.x - pos.x;
+            const dy = tPos.y - pos.y;
+            const distance = Math.sqrt(dx*dx + dy*dy);
+
+            if(distance < 450 && distance > 5) {
+                let baseAngle = Math.atan2(dy, dx);
+                let inwardInflowAngle = baseAngle - (25 * Math.PI / 180); 
+
+                let proximityFactor = Math.max(0.1, 400 - distance); 
+                let calculatedWS = 2 + (Math.pow(proximityFactor, 1.35) * 0.016);
+
+                let finalWindSpeed = calculatedWS;
+                if (typhoon.lat >= 20.0) {
+                    if (key === 'gwangju') {
+                        finalWindSpeed = calculatedWS * 0.88;
+                    } else if (key === 'busan') {
+                        finalWindSpeed = calculatedWS * 1.15;
+                    }
+                }
+
+                if (distance > 280) {
+                    finalWindSpeed = 4.5; 
+                }
+
+                let arrowLength = 0;
+                let lineWidth = 0;
+
+                if (key === 'busan') {
+                    arrowLength = Math.min(62, 12 + finalWindSpeed * 0.95);
+                    lineWidth = Math.min(5.8, 1.4 + finalWindSpeed * 0.12);
+                } else {
+                    arrowLength = Math.min(50, 11 + finalWindSpeed * 0.82);
+                    lineWidth = Math.min(4.8, 1.3 + finalWindSpeed * 0.10);
+                }
+
+                let arrowColor = "#2b6cb0"; 
+                
+                if (finalWindSpeed >= 12.0) {
+                    if (typhoon.lat >= 30.0 && typhoon.lat < 37.0) {
+                        arrowColor = "#df3737"; 
+                    } else {
+                        arrowColor = "#dd6b20"; 
+                    }
+                } else if (finalWindSpeed >= 6.5) {
+                    arrowColor = "#dd6b20"; 
+                }
+
+                ctx.save();
+                ctx.translate(pos.x, pos.y);
+                ctx.rotate(inwardInflowAngle);
+
+                ctx.strokeStyle = arrowColor;
+                ctx.lineWidth = lineWidth;
+                ctx.fillStyle = arrowColor;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+
+                ctx.beginPath();
+                ctx.moveTo(-arrowLength, 0);
+                ctx.lineTo(0, 0);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-ctx.lineWidth * 2.5, -ctx.lineWidth * 1.4);
+                ctx.lineTo(-ctx.lineWidth * 2.5, ctx.lineWidth * 1.4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+        });
+
+        Object.keys(stations).forEach(key => {
+            const st = stations[key];
+            const pos = geoToPixel(st.lon, st.lat);
+            ctx.fillStyle = "#1a202c";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(pos.x, pos.y, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+            ctx.font = "bold 11px sans-serif";
+            ctx.fillText(st.name, pos.x - 10, pos.y - 12);
+        });
+
+        // 9. 원형 구름대 내부 저기압 소용돌이 태풍
+        const tPos = geoToPixel(typhoon.lon, typhoon.lat);
+        const cloudRadius = 38; 
+
+        ctx.save();
+        ctx.translate(tPos.x, tPos.y);
+        
+        ctx.fillStyle = "rgba(113, 128, 150, 0.25)"; 
+        ctx.strokeStyle = "rgba(74, 85, 104, 0.4)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, cloudRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#df3737"; 
+        ctx.beginPath(); ctx.arc(tPos.x, tPos.y, 5, 0, Math.PI*2); ctx.fill();
+        
+        ctx.strokeStyle = "#df3737"; 
+        ctx.lineWidth = 2.0;
+        const steps = 18;
+        
+        for(let i = 0; i < 4; i++) {
+            let baseAngle = angleRotation + (i * Math.PI / 2);
+            ctx.save();
+            ctx.translate(tPos.x, tPos.y);
+            ctx.beginPath();
+            
+            for(let j = 0; j <= steps; j++) {
+                let t = j / steps;
+                let currR = cloudRadius - t * 32;         
+                let currA = baseAngle - t * 1.1; 
+                let x = currR * Math.cos(currA);
+                let y = currR * Math.sin(currA);
+                if(j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            let j17A = baseAngle - (17 / steps) * 1.1;
+            let j17R = cloudRadius - (17 / steps) * 32;
+            let x17 = j17R * Math.cos(j17A);
+            let y17 = j17R * Math.sin(j17A);
+            let x18 = 6 * Math.cos(baseAngle - 1.1);
+            let y18 = 6 * Math.sin(baseAngle - 1.1);
+            
+            let arrowAngle = Math.atan2(y18 - y17, x18 - x17);
+            ctx.translate(x18, y18);
+            ctx.rotate(arrowAngle);
+            ctx.fillStyle = "#df3737";
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-6, -3);
+            ctx.lineTo(-6, 3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    function varColor(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function getMousePos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+            x: (clientX - rect.left) * (canvas.width / rect.width),
+            y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+    }
+
+    function onStart(e) {
+        const pos = getMousePos(e);
+        const tPix = geoToPixel(typhoon.lon, typhoon.lat);
+        const dist = Math.sqrt((pos.x - tPix.x)**2 + (pos.y - tPix.y)**2);
+        
+        if(dist < 45) { 
+            isDragging = true;
+            if(e.cancelable) e.preventDefault();
+        }
+    }
+
+    function onMove(e) {
+        if(!isDragging) return;
+        if(e.cancelable) e.preventDefault();
+        
+        const pos = getMousePos(e);
+        const geo = pixelToGeo(pos.x, pos.y);
+        
+        if(geo.lon >= lonMin && geo.lon <= lonMax && geo.lat >= latMin && geo.lat <= latMax) {
+            updateTyphoonMetrics(geo.lon, geo.lat);
+            updateLiveLabels();
+        }
+    }
+
+    function onEnd() { isDragging = false; }
+
+    canvas.addEventListener('mousedown', onStart);
+    canvas.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+
+    canvas.addEventListener('touchstart', onStart, {passive: false});
+    canvas.addEventListener('touchmove', onMove, {passive: false});
+    window.addEventListener('touchend', onEnd);
+
+    function updateLiveLabels() {
+        document.getElementById('liveLat').innerText = typhoon.lat.toFixed(1);
+        document.getElementById('liveLon').innerText = typhoon.lon.toFixed(1);
+        document.getElementById('livePress').innerText = typhoon.press;
+        document.getElementById('liveMaxWS').innerText = typhoon.maxWS;
+        
+        let info = document.getElementById('infoBox');
+        info.innerHTML = `위도: <b>${typhoon.lat.toFixed(1)}°N</b> | 중심기압: <b>${typhoon.press} hPa</b> | 태풍최대풍속: <b>${typhoon.maxWS} m/s</b><br><span style='color:var(--accent-purple); font-weight:bold;'>특징: ${typhoon.info}</span>`;
+    }
+
+    function captureLiveData() {
+        const tableBody = document.getElementById('tableBody');
+        
+        capturedCount++;
+        const newRow = document.createElement('tr');
+        newRow.innerHTML = `
+            <td style="color:var(--accent-purple); font-weight:bold;">기록 ${capturedCount}</td>
+            <td>${document.getElementById('liveLat').innerText}</td>
+            <td>${document.getElementById('liveLon').innerText}</td>
+            <td style="color:#2b6cb0; font-weight:bold;">${document.getElementById('livePress').innerText}</td>
+            <td style="color:#e53e3e; font-weight:bold;">${document.getElementById('liveMaxWS').innerText}</td>
+        `;
+        tableBody.appendChild(newRow);
+        newRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function clearCapturedData() {
+        const tableBody = document.getElementById('tableBody');
+        while(tableBody.children.length > 1) {
+            tableBody.removeChild(tableBody.lastChild);
+        }
+        capturedCount = 0;
+    }
+
+    function toggleGlobalWind() {
+        showGlobalWind = !showGlobalWind;
+        document.getElementById('globalWindBtn').classList.toggle('active', showGlobalWind);
+    }
+
+    function resetPosition() {
+        typhoon.lat = 23.7; typhoon.lon = 127.4; typhoon.press = 925; typhoon.maxWS = 49; typhoon.speed = 11; typhoon.info = "매우 강한 태풍으로 발달"; 
+        isDragging = false;
+        updateLiveLabels();
+    }
+
+    function submitReport(e) {
+        e.preventDefault();
+        alert(`제출 성공!\n\n${document.getElementById('classInput').value} ${document.getElementById('nameInput').value} 학생의 지구과학Ⅰ 탐구 결과 보고서가 교육 평가 시스템에 정상 접수되었습니다.`);
+    }
+
+    function tick() {
+        angleRotation -= 0.04; 
+        drawAll();
+        requestAnimationFrame(tick);
+    }
+    
+    resetPosition();
+    requestAnimationFrame(tick);
+</script>
+</body>
+</html>
